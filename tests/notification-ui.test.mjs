@@ -104,7 +104,7 @@ test('알림함 카테고리: 알림이 가리키는 곳으로 나누고, 고른
  s.run('APP_UPDATES.splice(0)');
  const cat=url=>s.run('notificationCategory('+JSON.stringify({url})+')');
  assert.deepEqual(['./#report=r1','./#report=r1&comment=c','./#report=r1&talk=t','./#thread=t','./#note=n','./#note=n&comment=c','./#notice=x','./#section=leadership',''].map(cat),
-   ['report','talk','talk','msg','note','note','notice','etc','etc']);
+   ['report','talk','talk','msg','note','note','notice','move','etc']);
  s.run(`INBOX.rows=[{id:'a',kind:'REPORT_SUBMITTED',url:'./#report=r1',read_at:null,author_name:'가',cell_name:'나'},{id:'b',url:'./#thread=t',title:'메시지',body:'',read_at:null},{id:'c',url:'./#thread=u',title:'메시지2',body:'',read_at:'x'}]`);
  const app={innerHTML:''};
  await s.run('viewNotifications')(app);

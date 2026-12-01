@@ -51,10 +51,10 @@ async function markNoteNotificationsSeen() {
   }
   if (rows.length) updateInboxBadge();
 }
-/* 알림함 카테고리: 알림이 가리키는 곳(url)으로 나눈다. 앱 업데이트 공지는 「공지」 */
+/* 알림함 카테고리: 알림이 가리키는 곳(url)으로 나눈다. 앱 업데이트 공지는 「공지」, 셀 이동은 #section=leadership */
 const INBOX_CATS = [
   ['all', '전체', 'All'], ['report', '셀보고서', 'Reports'], ['talk', '코멘트·대화', 'Comments'], ['msg', '메시지', 'Messages'],
-  ['note', '성도 동정', 'Pastoral notes'], ['notice', '공지', 'Notices'], ['etc', '기타', 'Other']
+  ['note', '성도 동정', 'Pastoral notes'], ['move', '셀 이동', 'Cell moves'], ['notice', '공지', 'Notices'], ['etc', '기타', 'Other']
 ];
 function notificationCategory(n) {
   const url = String(n.url || '');
@@ -62,6 +62,8 @@ function notificationCategory(n) {
   if (url.includes('#notice=')) return 'notice';
   if (url.includes('#note=')) return 'note';
   if (url.includes('#report=')) return /[&?](comment|talk)=/.test(url) ? 'talk' : 'report';
+  // 셀 이동 등록·적용 알림(report.cellcare_move_notify)만 이 주소를 쓴다
+  if (url.includes('#section=leadership')) return 'move';
   return 'etc';
 }
 // 미리보기(DEMO)에서 알림함 모양을 볼 수 있게 보여 주는 예시. 저장되지 않음

@@ -460,7 +460,7 @@ window.addEventListener('unhandledrejection', (e) => clientLog('rejection', (e.r
 /* 주간 현황(get_week_status)은 무겁고 한 화면에서 여러 번 부르므로 30초 동안 같은 결과를 다시 쓴다.
    읽기가 아닌 함수(저장·제출·확인 등)를 부르면 바로 비운다 */
 const RPC_CACHE = new Map();
-const READ_RPC = /^(get_|lr_(get|read|overview|people)$|msg_(unread|list|thread|contacts)$|notice_(list|can_post)$|pastor_msgs?_(get|week)$|senior_comment_list$|cellcare_(talk_list|reply_list|my_report_reads|notification_(list|detail|can_open|read)|report_open|senior_acks|shared_staff_list|note_categories|move_(list|options)|pastoral_board)$|my_report_weeks$|member_list$|member_move_targets$|cell_(admin_info|deadline|schedule)$|issue_reach$|pastoral_staff$|pastoral_note_list$|note_comments_for$|admin_(overview|alerts|push_stats)$)/;
+const READ_RPC = /^(get_|lr_(get|read|overview|people)$|msg_(unread|list|thread|contacts)$|notice_(list|can_post)$|pastor_msgs?_(get|week)$|senior_comment_list$|cellcare_(talk_list|reply_list|my_report_reads|notification_(list|detail|can_open|read)|report_open|senior_acks|shared_staff_list|note_categories|move_(list|options)|pastoral_board|promote_options|staff_options)$|my_report_weeks$|member_list$|member_move_targets$|cell_(admin_info|deadline|schedule)$|issue_reach$|pastoral_staff$|pastoral_note_list$|note_comments_for$|admin_(overview|alerts|push_stats)$)/;
 async function rpcRaw(name, args) {
   const client = name.startsWith('cellcare_') ? sb.schema('report') : sb;
   const { data, error } = await client.rpc(name, args || {});
@@ -2152,7 +2152,8 @@ async function viewGroup(app, v) {
     <div class="stat"><div class="v num">${g.sub} / ${g.n}</div><div class="k">${tr('제출', 'Submitted')}</div></div>
     <div class="stat"><div class="v num">${g.mode === 'none' ? '-' : g.rev + ' / ' + g.sub}</div><div class="k">${tr('확인', 'Reviewed')}</div></div>
     <div class="stat ${g.concern ? 'warn' : ''}"><div class="v">${g.concern}</div><div class="k">${tr('목양 관심', 'Attention')}</div></div></div>`;
-  h += '<h2>' + tr('셀 목록', 'Cells') + '</h2><div class="stack">' + g.rows.map(r => cellItem(r)).join('') + '</div>';
+  const canUa = v.key === 'unassigned' && (hasRole('leadership') || hasRole('admin'));
+  h += '<h2>' + tr('셀 목록', 'Cells') + '</h2><div class="stack">' + g.rows.map(r => canUa ? '<div>' + cellItem(r) + '<div style="padding:4px 4px 0">' + unassignedBox(r.cell_id) + '</div></div>' : cellItem(r)).join('') + '</div>';
   app.innerHTML = h;
 }
 
@@ -2785,9 +2786,52 @@ async function mvAct(fn, args, okMsg) {
    셀원 관리 — 추가 · 이번 주부터 빼기 · 다시 넣기
    (그 셀의 셀리더, 담당 Leadership, 관리자. 바꾼 내용은 기록으로 남음)
    ===================================================================== */
-const MEM = { confirm: null, del: null, move: null, targets: [], busy: false };
+const MEM = { confirm: null, del: null, move: null, promote: null, targets: [], busy: false };
+// 담당 교역자 없는 셀에 담당 정하기 (교역자 누구나·관리자). 본인은 고를 수 없음(DB 트리거)
+const UA = { staff: null, open: null, val: '', next: false, busy: false };
+function unassignedBox(cellId) {
+  if (UA.open !== cellId) return `<button class="link" data-act="ua-open" data-cell="${cellId}">${tr('담당 교역자 정하기', 'Assign Leadership')}</button>`;
+  if (!UA.staff) return `<p class="tiny muted" style="margin:6px 0">${tr('교역자 명단을 불러오고 있습니다…', 'Loading…')}</p>`;
+  const list = UA.staff.filter(p => p.id !== S.me?.id);
+  return `<div class="stack" style="margin-top:6px"><label class="field small">${tr('담당 교역자', 'Leadership')}<select id="ua-staff">
+      <option value="">${tr('— 골라 주세요 —', '— Choose —')}</option>${list.map(p => `<option value="${p.id}" ${UA.val === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <div class="seg" role="group"><button data-act="ua-when" data-v="0" aria-pressed="${!UA.next}">${tr('이번 주부터', 'From this week')}</button><button data-act="ua-when" data-v="1" aria-pressed="${UA.next}">${tr('다음 주부터', 'From next week')}</button></div>
+    <p class="tiny muted" style="margin:0">${tr('본인을 담당으로 하시려면 다른 교역자나 관리자께 부탁해 주세요. 정한 뒤 바꾸는 것은 관리자만 할 수 있습니다.', 'To assign yourself, ask another staff member or an admin. Only admins can change it later.')}</p>
+    <div class="row" style="gap:8px"><button class="btn sm" data-act="ua-save" data-cell="${cellId}" ${UA.busy ? 'disabled' : ''}>${tr('저장', 'Save')}</button><button class="btn sm ghost" data-act="ua-cancel">${tr('취소', 'Cancel')}</button></div></div>`;
+}
+// 셀원 → 새 셀의 셀리더 (교역자 누구나·관리자). 원래 셀에서는 내려가고, 담당은 함께 고름
+function promotePanel(m) {
+  const P = MEM.promote, o = P.opt;
+  const box = (inner) => `<div class="banner small" style="margin-top:8px"><b>${tr(esc(m.name) + '님을 셀리더로 세울까요?', 'Make ' + esc(m.name) + ' a cell leader?')}</b>${inner}</div>`;
+  if (!o) return box(`<p class="tiny muted" style="margin:6px 0 0">${tr('불러오고 있습니다…', 'Loading…')}</p>`);
+  if (o.error) return box(`<p class="small" style="color:var(--danger)">${esc(o.error)}</p><button class="btn sm ghost" data-act="pm-cancel">${tr('닫기', 'Close')}</button>`);
+  const w = S.ctx.this_week, start = P.next ? addDays(w, 7) : w;
+  const others = (o.staff || []).filter(p => p.id !== o.me && normName(p.name) !== normName(m.name));
+  return box(`${tr('새 셀이 만들어지고 ' + esc(m.name) + '님이 대표 셀리더가 됩니다. 이 셀에서는 ' + dayLabel(start) + '부터 출석 명단에서 내려가고, 지난 출석 기록은 그대로 남습니다.', 'A new cell is created with ' + esc(m.name) + ' as lead. They leave this cell’s attendance from ' + dayLabel(start) + '; past records stay.')}
+    ${o.pending_move ? `<div class="banner warn small" style="margin-top:8px">${tr('이 셀원은 진행 중인 셀 이동이 있습니다. 셀 이동 관리에서 먼저 취소해 주세요.', 'This member has a pending move. Cancel it first.')}</div>` : ''}
+    <label class="field small" style="margin-top:8px">${tr('새 셀 이름', 'New cell name')}<input type="text" id="pm-name" maxlength="40" value="${esc(P.name)}"></label>
+    <div class="seg" role="group" style="margin-top:6px"><button data-act="pm-when" data-v="0" aria-pressed="${!P.next}">${tr('이번 주부터', 'From this week')}</button><button data-act="pm-when" data-v="1" aria-pressed="${P.next}">${tr('다음 주부터', 'From next week')}</button></div>
+    <label class="field small" style="margin-top:8px">${tr('새 셀 담당 교역자', 'Leadership for the new cell')}<select id="pm-staff">
+      <option value="">${o.shared ? tr('정하지 않음 (부산 교역자 공동 관리)', 'None (Busan shared)') : tr('아직 정하지 않음 (「담당 교역자 없음」에 보여요)', 'Not yet (shows under “No Leadership assigned”)')}</option>
+      ${o.can_self ? `<option value="${o.me}" ${P.staff === o.me ? 'selected' : ''}>${tr('나 (지금 담당)', 'Me (current Leadership)')}</option>` : ''}
+      ${others.map(p => `<option value="${p.id}" ${P.staff === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select></label>
+    <p class="tiny muted" style="margin:4px 0 0">${tr('캠퍼스와 토요일 모임 여부는 이 셀을 따릅니다. 모임 시간·장소는 새 셀에서 따로 정해 주세요.', 'Campus and Saturday meeting follow this cell. Set meeting time and place in the new cell.')}</p>
+    <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm" data-act="pm-save" data-id="${m.id}" ${MEM.busy || o.pending_move ? 'disabled' : ''}>${tr('셀리더로 세우기', 'Make cell leader')}</button><button class="btn sm ghost" data-act="pm-cancel">${tr('취소', 'Cancel')}</button></div>`);
+}
+async function promoteSave(memberId) {
+  const P = MEM.promote; if (!P || MEM.busy) return;
+  const name = ($('#pm-name')?.value || '').trim();
+  if (name.length < 2) return fieldError('#pm-name', tr('새 셀 이름을 두 글자 이상 적어 주세요.', 'Please enter a cell name.'));
+  MEM.busy = true; render();
+  try {
+    await rpc('cellcare_promote_member', { p_member: memberId, p_cell_name: name, p_staff: $('#pm-staff')?.value || null, p_next: !!P.next });
+    MEM.promote = null; toast(tr('셀리더로 세우고 「' + name + '」을 만들었습니다.', 'Created ' + name + '.'), 4000);
+  } catch (e) { toast(errText(e), 5000); }
+  finally { MEM.busy = false; render(); }
+}
 const CL = { info: null, rm: null, next: false, asg: false, closeAsk: false, busy: false, draft: '' };
-document.addEventListener('input', (e) => { if (e.target.id === 'cl-new') CL.draft = e.target.value; });
+document.addEventListener('input', (e) => { if (e.target.id === 'cl-new') CL.draft = e.target.value; if (e.target.id === 'pm-name' && MEM.promote) MEM.promote.name = e.target.value; });
+document.addEventListener('change', (e) => { if (e.target.id === 'pm-staff' && MEM.promote) MEM.promote.staff = e.target.value; if (e.target.id === 'ua-staff') UA.val = e.target.value; });
 document.addEventListener('change', (e) => { if (e.target.id === 'cl-asg') CL.asgVal = e.target.value; });
 function leaderBlock(cellId) {
   const I = CL.info; if (!I) return '';
@@ -2865,7 +2909,9 @@ async function viewMembers(app, v) {
     const [t, c] = label[m.state];
     const confirming = MEM.confirm === m.id;
     let actions = '';
-    if (MEM.move === m.id) {
+    if (MEM.promote?.id === m.id) {
+      actions = promotePanel(m);
+    } else if (MEM.move === m.id) {
       actions = `<div class="banner small" style="margin-top:8px"><b>${tr(esc(m.name) + '님을 어느 셀로 옮길까요?', 'Move ' + esc(m.name) + ' to which cell?')}</b>${tr('이번 주부터 새 셀의 출석 명단에 나오고, 이 셀에서는 내려갑니다. 지난 기록은 그대로 남고, 진행 중인 기도제목은 함께 옮겨집니다.', 'From this week they appear in the new cell. Past records stay; ongoing prayer requests move with them.')}
         <select id="mem-move-to" style="margin-top:8px"><option value="">${tr('— 셀 고르기 —', '— Choose a cell —')}</option>${MEM.targets.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
         <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm" data-act="mem-move" data-id="${m.id}" ${MEM.busy ? 'disabled' : ''}>${tr('옮기기', 'Move')}</button><button class="btn sm ghost" data-act="mem-cancel">${tr('취소', 'Cancel')}</button></div></div>`;
@@ -2884,7 +2930,8 @@ async function viewMembers(app, v) {
       actions = `<div class="row" style="gap:12px;margin-top:6px;flex-wrap:wrap">
         ${m.state === 'visitor' ? `<button class="link" data-act="mem-register" data-id="${m.id}">${tr('정식 셀원으로', 'Make a member')}</button>` : ''}
         ${m.state === 'member' ? `<button class="link" data-act="mem-sep" data-id="${m.id}" data-v="${m.meets_separately ? '0' : '1'}">${m.meets_separately ? tr('모임 셀원으로', 'Meets with the group') : tr('따로 만나는 셀원으로', 'Meets separately')}</button>` : ''}
-        ${hasRole('leadership') || hasRole('admin') ? `<button class="link" data-act="mv-new" data-id="${m.id}">${tr('셀 이동 등록', 'Register a move')}</button>` : ''}
+        ${hasRole('leadership') || hasRole('admin') ? `<button class="link" data-act="mv-new" data-id="${m.id}">${tr('셀 이동 등록', 'Register a move')}</button>
+          <button class="link" data-act="pm-open" data-id="${m.id}" data-name="${esc(m.name)}">${tr('셀리더로 세우기', 'Make cell leader')}</button>` : ''}
         <button class="link" data-act="mem-hold" data-id="${m.id}">${tr('보류로 옮기기', 'Put on hold')}</button>
         <button class="link" data-act="mem-confirm" data-id="${m.id}">${m.state === 'visitor' ? tr('목록에서 내리기', 'Remove') : tr('출석 명단에서 내리기', 'Remove from attendance')}</button>
         ${m.can_delete ? `<button class="link" data-act="mem-del-ask" data-id="${m.id}" style="color:var(--danger)">${tr('삭제', 'Delete')}</button>` : ''}</div>`;
@@ -3029,7 +3076,7 @@ function demoRpc(name, a) {
   };
   if (Object.prototype.hasOwnProperty.call(R, name)) return Promise.resolve(JSON.parse(JSON.stringify(R[name])));
   if (/^(save_push_subscription|delete_push_subscription)$/.test(name)) return Promise.resolve(null);
-  if (/^(save|submit|request|review|reopen|move|add|member_|cell_|notice_(create|delete)|lr_save|pastor_msg|pastoral_note_(save|delete|ack)|note_comment_(add|delete)|senior_comment_(add|delete)|msg_(start|post)|individual_care_(add|remove)|admin_|cellcare_(reopen_report|delete_draft_report|talk_(add|delete)|pastoral_note_save|pastoral_alert_ack|move_(create|contact|apply|cancel)))/.test(name)) return Promise.reject(demoErr());
+  if (/^(save|submit|request|review|reopen|move|add|member_|cell_|notice_(create|delete)|lr_save|pastor_msg|pastoral_note_(save|delete|ack)|note_comment_(add|delete)|senior_comment_(add|delete)|msg_(start|post)|individual_care_(add|remove)|admin_|cellcare_(reopen_report|delete_draft_report|talk_(add|delete)|pastoral_note_save|pastoral_alert_ack|promote_member|assign_unassigned|move_(create|contact|apply|cancel)))/.test(name)) return Promise.reject(demoErr());
   return Promise.resolve([]);
 }
 function demoTable(p) {
@@ -3396,7 +3443,8 @@ async function viewAdminHome(app) {
     ${cs.map(c => `<details class="cellbox"><summary><b>${esc(c.name)}</b> <span class="tiny muted">${tr('셀원 ' + c.members.length + '명', c.members.length + ' members')}</span></summary>
       <div class="small" style="margin:6px 0">${tr('셀리더: ', 'Cell leader: ')}${c.leaders.map(p => esc(p.name)).join(', ') || tr('배정 전', 'not assigned')}</div>
       <div class="small muted">${c.members.map(esc).join(' · ') || tr('셀원 없음', 'No members')}</div>
-      <button class="btn sm ghost" style="margin-top:8px" data-act="open-members" data-cell="${c.id}" data-name="${esc(c.name)}">${tr('셀원 관리', 'Members')}</button></details>`).join('')}</div>`).join('');
+      <button class="btn sm ghost" style="margin-top:8px" data-act="open-members" data-cell="${c.id}" data-name="${esc(c.name)}">${tr('셀원 관리', 'Members')}</button>
+      ${c.review_mode === 'leadership' && !c.staff_shared && !c.resp ? '<div style="margin-top:8px">' + unassignedBox(c.id) + '</div>' : ''}</details>`).join('')}</div>`).join('');
   const newCell = `<div class="card stack"><h3 style="margin:0">${tr('새 셀 만들기', 'New cell')}</h3>
       <label class="field small">${tr('셀 이름', 'Cell name')}<input type="text" id="nc-name" maxlength="40" placeholder="${tr('예: 홍길동 셀, 부산 청년3 셀', 'e.g. Hong Gildong cell')}"></label>
       <label class="field small">${tr('캠퍼스', 'Campus')}<select id="nc-campus"><option value="">${tr('분당', 'Bundang')}</option><option value="부산">${tr('부산 (교역자 공동 관리)', 'Busan (all staff)')}</option></select></label>
@@ -3624,7 +3672,34 @@ document.addEventListener('click', async (e) => {
     case 'mem-sep': return memAct('member_set_separate', { p_member: d.id, p_on: d.v === '1' }, d.v === '1' ? tr('따로 만나는 셀원으로 바꿨습니다.', 'Now meets separately.') : tr('모임 셀원으로 바꿨습니다.', 'Now meets with the group.'));
     case 'mem-del-ask': MEM.del = d.id; MEM.confirm = null; return render();
     case 'mem-del': return memAct('member_delete', { p_member: d.id }, tr('셀원 명단에서 삭제했습니다.', 'Deleted.'));
-    case 'mem-cancel': MEM.confirm = null; MEM.del = null; MEM.move = null; return render();
+    case 'mem-cancel': MEM.confirm = null; MEM.del = null; MEM.move = null; MEM.promote = null; return render();
+    case 'pm-open': {
+      const id = d.id;
+      Object.assign(MEM, { confirm: null, del: null, move: null, promote: { id, opt: null, name: (d.name || '') + ' 셀', staff: '', next: false } }); render();
+      rpc('cellcare_promote_options', { p_member: id })
+        .then(o => o || { error: tr('셀리더로 세울 수 없는 셀원입니다.', 'This member cannot be promoted.') })
+        .catch(e => ({ error: errText(e) }))
+        .then(o => { if (MEM.promote?.id === id) { MEM.promote.opt = o; render(); } });
+      return;
+    }
+    case 'pm-when': if (MEM.promote) MEM.promote.next = d.v === '1'; return render();
+    case 'pm-cancel': MEM.promote = null; return render();
+    case 'pm-save': return promoteSave(d.id);
+    case 'ua-open': {
+      Object.assign(UA, { open: d.cell, val: '', next: false }); render();
+      if (!UA.staff) rpc('cellcare_staff_options').then(x => { UA.staff = x || []; }).catch(e => { UA.open = null; toast(errText(e), 4500); }).then(() => render());
+      return;
+    }
+    case 'ua-when': UA.next = d.v === '1'; return render();
+    case 'ua-cancel': UA.open = null; return render();
+    case 'ua-save': {
+      const v = $('#ua-staff')?.value; if (!v) return fieldError('#ua-staff', tr('담당 교역자를 골라 주세요.', 'Please choose.'));
+      if (UA.busy) return; UA.busy = true; render();
+      try { await rpc('cellcare_assign_unassigned', { p_cell: d.cell, p_staff: v, p_next: UA.next }); UA.open = null; toast(tr('담당 교역자를 정했습니다.', 'Leadership assigned.')); }
+      catch (e) { toast(errText(e), 5000); }
+      finally { UA.busy = false; }
+      return render();
+    }
     case 'mem-move-ask': MEM.move = d.id; MEM.confirm = null; MEM.del = null; return render();
     case 'mem-move': { const to = $('#mem-move-to')?.value; if (!to) return fieldError('#mem-move-to', tr('옮길 셀을 골라 주세요.', 'Please choose a cell.'));
       const cn = (MEM.targets.find(c => c.id === to) || {}).name || '';
