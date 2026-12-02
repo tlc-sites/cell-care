@@ -4,7 +4,9 @@ HB 목사님의 교역자 로테이션 앱(sweeter.my)이 셀 케어에서 읽�
 DB: `supabase/migrations/20261202000000_busan_rotation_read.sql` · 시험: `tests/busan-rotation-read.test.mjs` · 시험 자료: `docs/busan-rotation-cellcare-sample.json`
 
 - 부르는 사람: 로그인한 **부산 캠퍼스 담당 교역자**(교회 보고서의 `report.is_campus_clergy()`, 8분). 그 밖의 분은 `forbidden`, 로그인하지 않으면 `permission denied for function …`(42501).
-- 부르는 법(supabase-js): `supabase.schema("report").rpc("함수 이름", { 인자 })` — 교회 보고서 함수와 같은 방식.
+- schema: `report`(교회 보고서와 같음). 부르는 법(supabase-js): `supabase.schema("report").rpc("함수 이름", { 인자 })`.
+- 고쳐진 것: 셀 보고는 `updated_at`. 지워진 셀 보고·동정은 다음에 부를 때 목록에서 빠집니다. 동정에는 수정 시각 칸이 없습니다(사본을 두지 않으므로 필요 없음).
+- 쓰는 함수는 없습니다(읽기만).
 - 로그인: 셀 케어 계정 6자리 코드(같은 Supabase 프로젝트).
 - 시각(`timestamptz`)은 UTC(`+00:00`), 날짜(`date`)는 `YYYY-MM-DD`.
 - 두 인자 모두 빼면 **최근 8주**(오늘 − 56일부터)입니다.
@@ -18,7 +20,7 @@ DB: `supabase/migrations/20261202000000_busan_rotation_read.sql` · 시험: `tes
 
 ## 1. `busan_cell_reports(p_since date, p_until date)` — 부산 셀 보고
 
-부산 캠퍼스 셀(`cells.campus = '부산'`)의 **제출된** 보고만(작성 중 제외). 기간은 `week_start`(그 주 시작일) 기준. `week_start` 내림차순, 같은 주는 셀 이름순.
+부산 캠퍼스 셀(`cells.campus = '부산'`)의 **제출된** 보고만(작성 중 제외). 기간은 `week_start` 기준이고, 셀 케어의 주는 **월요일 시작**입니다(교회 보고서는 주일 시작). `p_since`·`p_until`은 `YYYY-MM-DD` 날짜이며 월요일이 아니어도 됩니다. `week_start` 내림차순, 같은 주는 셀 이름순.
 
 | 칸 | 뜻 |
 |---|---|
@@ -33,7 +35,7 @@ DB: `supabase/migrations/20261202000000_busan_rotation_read.sql` · 시험: `tes
 | `attendance` | 출석 `[{member_id, name, status, absence_reason}]` |
 | `care_notes` | 셀원 소식 `[{id, member_id, name, categories, content, related_name, relation_kind, needs_attention, created_at}]` — `needs_attention`은 셀리더가 「교역자 관심 필요」로 표시한 것 |
 
-빠진 것: 기도제목(`prayer_requests`, 셀원 소식의 `prayer`, 구분이 `prayer`뿐인 셀원 소식), 셀리더가 담당 교역자·목사님께 남긴 연락 요청(`leader_message`, `leader_message_note`).
+빠진 것: 코멘트·대화(지금은 넣지 않음, 필요하면 따로 정함), 기도제목(`prayer_requests`, 셀원 소식의 `prayer`, 구분이 `prayer`뿐인 셀원 소식), 셀리더가 담당 교역자·목사님께 남긴 연락 요청(`leader_message`, `leader_message_note`).
 
 ## 2. `busan_pastoral_notes(p_since date, p_until date)` — 부산 성도 동정
 
