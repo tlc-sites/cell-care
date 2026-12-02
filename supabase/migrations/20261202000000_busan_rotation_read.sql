@@ -6,7 +6,8 @@
 --   security invoker라 지금 표의 RLS를 그대로
 --   따르고, 동정은 pastoral_note_list가 정한
 --   「보는 분」 안에서만 고른다.
--- 기도제목, 셀리더가 담당 교역자·목사님께
+-- 기도제목(셀원 소식의 prayer 칸과
+--   구분이 기도제목뿐인 소식), 셀리더가 담당 교역자·목사님께
 --   남긴 연락 요청(leader_message)은 주지 않는다.
 -- 여러 번 실행해도 안전하다.
 
@@ -74,7 +75,11 @@ begin
      from public.care_notes n
      left join public.cell_members m
        on m.id = n.member_id
-     where n.report_id = r.id)
+     where n.report_id = r.id
+       -- 기도제목만 적은 소식은 주지 않는다
+       and coalesce(n.categories::text[],
+         array[n.category::text])
+         <> array['prayer'])
   from public.weekly_reports r
   join public.cells c on c.id = r.cell_id
   where c.campus = '부산'

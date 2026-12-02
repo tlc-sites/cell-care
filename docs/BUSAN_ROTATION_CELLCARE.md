@@ -33,7 +33,7 @@ DB: `supabase/migrations/20261202000000_busan_rotation_read.sql` · 시험: `tes
 | `attendance` | 출석 `[{member_id, name, status, absence_reason}]` |
 | `care_notes` | 셀원 소식 `[{id, member_id, name, categories, content, related_name, relation_kind, needs_attention, created_at}]` — `needs_attention`은 셀리더가 「교역자 관심 필요」로 표시한 것 |
 
-빠진 것: 기도제목(`prayer_requests`, 셀원 소식의 `prayer`), 셀리더가 담당 교역자·목사님께 남긴 연락 요청(`leader_message`, `leader_message_note`).
+빠진 것: 기도제목(`prayer_requests`, 셀원 소식의 `prayer`, 구분이 `prayer`뿐인 셀원 소식), 셀리더가 담당 교역자·목사님께 남긴 연락 요청(`leader_message`, `leader_message_note`).
 
 ## 2. `busan_pastoral_notes(p_since date, p_until date)` — 부산 성도 동정
 
@@ -53,6 +53,16 @@ DB: `supabase/migrations/20261202000000_busan_rotation_read.sql` · 시험: `tes
 | `created_at` | 쓴 때 |
 
 빠진 것: 기도제목(`prayer`), 보는 분 목록(`viewer_ids`, `viewer_names`, `visibility`).
+
+## 값 목록 (셀 케어 화면 이름)
+
+| 칸 | 값 → 화면 이름 |
+|---|---|
+| `status` | `submitted` 제출 완료 · `revision_requested` 수정 요청(제출했다가 고치도록 돌려받은 것) |
+| `review_status` | `pending` 확인 전 · `reviewed` 확인 완료 · `not_required` 확인 없이 제출 완료 |
+| 출석 `status` | `present` 참석 · `absent` 결석 · `unknown` 미확인 |
+| 소식·동정 구분(`categories`, `category`) | `update` 근황 · `prayer` 기도제목 · `faith` 신앙 · `health` 건강 · `family` 가정 · `work_school` 직장 / 학업 · `relationship` 관계 · `long_absence` 장기결석 · `care_needed` 돌봄 필요 · `other` 기타 |
+| 동정 `visit_method` | `in_person` 대면 심방 · `phone` 전화 심방 · `text` 문자 심방 · `other` 기타 (빈 값일 수 있음) |
 
 ## 적용 순서
 

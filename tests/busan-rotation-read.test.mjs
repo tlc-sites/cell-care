@@ -41,7 +41,7 @@ test('로테이션 앱 읽기 창구: 부산 담당 교역자만, 지금 권한 
         ('${u(54)}','${u(11)}',current_date-63,'submitted','reviewed',true,'',null,null,now());
       insert into public.cell_members values('${u(71)}','${u(11)}','김셀원');
       insert into public.attendance values('${u(51)}','${u(71)}','present',null);
-      insert into public.care_notes(id,report_id,member_id,category,categories,content,leadership_attention_required,prayer) values('${u(81)}','${u(51)}','${u(71)}','health',array['health','work'],'수술 예정',true,'회복 기도');
+      insert into public.care_notes(id,report_id,member_id,category,categories,content,leadership_attention_required,prayer) values('${u(81)}','${u(51)}','${u(71)}','health',array['health','work_school'],'수술 예정',true,'회복 기도'),('${u(82)}','${u(51)}','${u(71)}','prayer',array['prayer'],'기도만 적은 소식',false,null);
     `);
     await db.exec(migration);
     await db.exec(migration); // 다시 실행해도 안전
@@ -51,7 +51,8 @@ test('로테이션 앱 읽기 창구: 부산 담당 교역자만, 지금 권한 
     assert.deepEqual(rows.map(r => r.id), [u(51)], '부산·제출만, 기본 8주');
     assert.equal(rows[0].cell_name, '부산 1셀');
     assert.deepEqual(rows[0].attendance, [{ member_id: u(71), name: '김셀원', status: 'present', absence_reason: null }]);
-    assert.deepEqual(rows[0].care_notes[0].categories, ['health', 'work']);
+    assert.deepEqual(rows[0].care_notes[0].categories, ['health', 'work_school']);
+    assert.equal(rows[0].care_notes.length, 1, '기도제목만 적은 소식은 빠짐');
     assert.equal(rows[0].care_notes[0].needs_attention, true);
     const text = JSON.stringify(rows);
     for (const hidden of ['회복 기도', '연락 부탁', 'contact', 'prayer', 'leader_message']) assert.ok(!text.includes(hidden), hidden + ' 빠짐');
