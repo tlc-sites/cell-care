@@ -261,3 +261,12 @@ Claude(웹) 세션에서 2026-10-14 ~ 10-21에 만든 부분의 정리입니다.
 - 운영 `pg_stat_statements`(11/17): `get_week_status` 9,202회 평균 0.73초·최대 8초, `cellcare_notification_list` 약 9,000회 평균 0.9초·최대 7.9초(부를 때마다 `cellcare_sync_notifications()`), 전체 현황 결석 신호의 `attendance`+`weekly_reports!inner` 조회 평균 3초, 확인 대기 `weekly_reports` 조회 평균 1초.
 - 그래서: 결석 신호는 이미 받은 주간 현황의 제출 보고서 번호로 `attendance.in('report_id')`만 읽음(60개씩 나눔). `reviewBacklog`도 30초 재사용. 알림 목록은 띄워 둔 동안 3분마다(예전 1분), 화면을 옮길 때는 90초 지나야(예전 30초) 다시 부름.
 - DB 쪽은 손대지 않음. 더 줄이려면 `get_week_status` 자체·알림 동기화·RLS를 봐야 함(DB 변경이라 확인 필요).
+
+## 2026-12-02 교역자 로테이션 앱(HB 목사님) 읽기 창구 (DB 20261202000000 · 운영 적용 전)
+- 요청: 로테이션 앱에서 부산 셀 보고·부산 성도 동정을 읽기만. 교회 보고서 쪽 창구(DB 65)와 같은 방식.
+- DB: `report.busan_cell_reports(p_since,p_until)`, `report.busan_pastoral_notes(p_since,p_until)`. 둘 다 `report.is_campus_clergy()`(교회 보고서, 부산 담당 교역자 8분) 아니면 forbidden, anon 실행 권한 없음. 기간 기본 최근 8주.
+- 권한은 새로 만들지 않음: 셀 보고는 `security invoker`라 기존 RLS 그대로, 동정은 `pastoral_note_list(500,false)` 안에서 campus='부산'만 고름(「보는 분」 그대로).
+- 빼는 것: 기도제목(prayer_requests, care_notes.prayer, 동정 prayer), 셀리더 연락 요청(leader_message·note), 동정 보는 분 목록.
+- 부르는 분마다 결과가 달라서 로테이션 앱에 공유 사본을 두지 말라고 설명서에 적음.
+- 설명서 `docs/BUSAN_ROTATION_CELLCARE.md`, 시험 자료 `docs/busan-rotation-cellcare-sample.json`(출석 status·이슈 구분 값은 운영 enum 확인 후 맞출 것), 테스트 `tests/busan-rotation-read.test.mjs`(npm test 56).
+- 앱 화면 변경 없음.

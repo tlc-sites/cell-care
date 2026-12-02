@@ -1,0 +1,115 @@
+{
+  "_안내": [
+    "셀 케어 → 교역자 로테이션 앱 연동 함수의 시험 자료입니다. 사람·셀·내용은 모두 지어낸 것입니다(실제 성도·교역자 아님).",
+    "id는 모두 가짜 uuid(00000000-0000-4000-...)입니다.",
+    "시각(timestamptz)은 UTC '+00:00', 날짜(date)는 'YYYY-MM-DD'입니다.",
+    "같은 함수라도 부르는 교역자마다 결과가 다를 수 있습니다(셀 케어의 지금 권한을 그대로 따름). 셀 케어 자료는 여러 분이 함께 보는 사본에 두지 말고 열 때마다 읽어 주세요."
+  ],
+  "busan_cell_reports": {
+    "_부르는_법": "supabase.schema('report').rpc('busan_cell_reports', { p_since: '2026-10-05', p_until: '2026-11-30' })  // 둘 다 빼면 최근 8주",
+    "result": [
+      {
+        "id": "00000000-0000-4000-a000-000000000501",
+        "cell_id": "00000000-0000-4000-a000-000000000011",
+        "cell_name": "부산 해운대셀",
+        "week_start": "2026-11-23",
+        "status": "submitted",
+        "review_status": "pending",
+        "meeting_held": true,
+        "meeting_date": "2026-11-27",
+        "meeting_time": "20:00",
+        "meeting_place": "셀리더 댁",
+        "meeting_cancel_reason": null,
+        "grace_notes": "로마서 8장을 함께 읽고 감사 제목을 나눴습니다.",
+        "grace_none": false,
+        "submitted_at": "2026-11-28T12:04:10.120+00:00",
+        "reviewed_at": null,
+        "updated_at": "2026-11-28T12:04:10.120+00:00",
+        "attendance": [
+          { "member_id": "00000000-0000-4000-a000-000000000701", "name": "김예시", "status": "present", "absence_reason": null },
+          { "member_id": "00000000-0000-4000-a000-000000000702", "name": "이샘플", "status": "absent", "absence_reason": "출장" },
+          { "member_id": "00000000-0000-4000-a000-000000000703", "name": "박가상", "status": "present", "absence_reason": null }
+        ],
+        "care_notes": [
+          {
+            "id": "00000000-0000-4000-a000-000000000801",
+            "member_id": "00000000-0000-4000-a000-000000000702",
+            "name": "이샘플",
+            "categories": ["work"],
+            "content": "12월에 부서 이동이 있어 바쁘다고 합니다.",
+            "related_name": null,
+            "relation_kind": null,
+            "needs_attention": false,
+            "created_at": "2026-11-28T12:03:55.000+00:00"
+          },
+          {
+            "id": "00000000-0000-4000-a000-000000000802",
+            "member_id": "00000000-0000-4000-a000-000000000701",
+            "name": "김예시",
+            "categories": ["health", "family"],
+            "content": "어머님이 다음 주 수술하십니다. 교역자님 연락이 있으면 좋겠습니다.",
+            "related_name": "김어머님",
+            "relation_kind": "부모",
+            "needs_attention": true,
+            "created_at": "2026-11-28T12:03:58.000+00:00"
+          }
+        ]
+      },
+      {
+        "id": "00000000-0000-4000-a000-000000000502",
+        "cell_id": "00000000-0000-4000-a000-000000000012",
+        "cell_name": "부산 서면셀",
+        "week_start": "2026-11-23",
+        "status": "submitted",
+        "review_status": "reviewed",
+        "meeting_held": false,
+        "meeting_date": null,
+        "meeting_time": null,
+        "meeting_place": null,
+        "meeting_cancel_reason": "셀리더 가족 행사로 모이지 못했습니다.",
+        "grace_notes": null,
+        "grace_none": true,
+        "submitted_at": "2026-11-29T01:10:00.000+00:00",
+        "reviewed_at": "2026-11-30T03:00:00.000+00:00",
+        "updated_at": "2026-11-30T03:00:00.000+00:00",
+        "attendance": [],
+        "care_notes": []
+      }
+    ]
+  },
+  "busan_pastoral_notes": {
+    "_부르는_법": "supabase.schema('report').rpc('busan_pastoral_notes', { p_since: '2026-10-05' })  // 둘 다 빼면 최근 8주",
+    "result": [
+      {
+        "id": "00000000-0000-4000-a000-000000000601",
+        "met_on": "2026-11-29",
+        "person_name": "최예시",
+        "category": "health",
+        "content": "주일 예배 후 만나 뵀습니다. 허리 통증으로 오래 앉아 계시기 힘들다고 하십니다.",
+        "needs_pastor": false,
+        "visit_method": "교회에서",
+        "author_name": "박예시",
+        "acknowledged_name": null,
+        "acknowledged_at": null,
+        "created_at": "2026-11-30T02:20:00.000+00:00"
+      },
+      {
+        "id": "00000000-0000-4000-a000-000000000602",
+        "met_on": "2026-11-22",
+        "person_name": "정샘플",
+        "category": "family",
+        "content": "자녀 진로 문제로 상담했습니다. 다음 교역자께서 한 번 더 안부를 물어 주시면 좋겠습니다.",
+        "needs_pastor": true,
+        "visit_method": "전화",
+        "author_name": "이시험",
+        "acknowledged_name": "담임 목사님",
+        "acknowledged_at": "2026-11-24T00:15:00.000+00:00",
+        "created_at": "2026-11-23T03:00:00.000+00:00"
+      }
+    ]
+  },
+  "오류_예시": {
+    "부산_담당이_아닐_때": { "code": "P0001", "message": "forbidden", "details": null, "hint": null },
+    "로그인하지_않았을_때": "함수 실행 권한이 없다는 오류(42501 permission denied for function ...)"
+  }
+}
