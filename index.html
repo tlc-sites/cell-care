@@ -1831,7 +1831,7 @@ async function viewLeadershipHome(app, v) {
       <p class="muted small" style="margin:0">${lr && lr.status === 'submitted' ? dateTime(lr.submitted_at) + ' 제출 · 담임 목사님·담임 사모님께서 보고 계십니다.' : '맡으신 분들 가운데 담임 목사님께 전할 소식을 직접 정리해 주세요. 제출하면 바로 담임 목사님·담임 사모님께 보입니다.'}</p>
       <button class="btn ${lr && lr.status === 'submitted' ? 'ghost' : ''}" data-act="lr-edit-open" data-week="${week}">${!lr ? '교역자 보고 쓰기' : lr.status === 'submitted' ? '보고 보기 · 고치기' : '이어서 쓰기'}</button></div>
       <button class="listitem" data-act="open-issues" style="margin-bottom:12px"><span class="top"><b>셀원 이슈 보기</b><span class="small muted">내 분파 · 교회 전체 →</span></span><span class="small muted">관계, 장기결석, 건강 등 이슈별로, 사람별로 모아 봅니다.</span></button>
-      <button class="listitem" data-act="open-moves" style="margin-bottom:12px"><span class="top"><b>셀 이동 관리</b><span class="small muted">등록 · 연락 · 적용 · 이력 →</span></span><span class="small muted">교역자 회의에서 결정된 셀 이동을 등록하고, 연락을 마친 뒤 실제로 옮깁니다.</span></button>` + msgEntry(unread, '셀리더나 담임 목사님·담임 사모님께서 보낸 메시지를 보고 답장할 수 있습니다.');
+      <button class="listitem" data-act="open-moves" style="margin-bottom:12px"><span class="top"><b>셀 이동 관리</b><span class="small muted">등록 · 연락 · 적용 · 이력 →</span></span><span class="small muted">교역자 회의에서 결정된 셀 이동을 등록하고, 연락을 마친 뒤 실제로 옮깁니다.</span></button>` + newCellCard(showBusan && CAMP.v === '부산') + msgEntry(unread, '셀리더나 담임 목사님·담임 사모님께서 보낸 메시지를 보고 답장할 수 있습니다.');
   }
   // 확인할 보고서: 주차와 상관없이 「제출됐는데 내가 아직 확인하지 않은」 보고서. 최근 제출 순
   const queue = [...new Map([...need.map(r => ({ ...r, week_start: r.week_start || week })), ...(await backlogP)].map(r => [r.report_id, r])).values()]
@@ -2829,6 +2829,45 @@ async function promoteSave(memberId) {
   } catch (e) { toast(errText(e), 5000); }
   finally { MEM.busy = false; render(); }
 }
+// 교역자가 새 셀 만들기 (셀 이름·셀리더·담당을 한 번에). 본인 담당은 DB 트리거 규칙대로 안 됨
+const NSC = { open: false, staff: null, name: '', leader: '', campus: '', sat: false, who: '', next: false, busy: false };
+function newCellCard(busan) {
+  if (!NSC.open) return `<button class="listitem" data-act="nsc-open" data-busan="${busan ? 1 : 0}" style="margin-bottom:12px"><span class="top"><b>새 셀 만들기</b><span class="small muted">셀 이름 · 셀리더 · 담당 →</span></span><span class="small muted">새로 세울 셀과 셀리더를 넣으면 그 주부터 셀리더가 보고서를 쓸 수 있습니다.</span></button>`;
+  const staff = (NSC.staff || []).filter(p => p.id !== S.me?.id);
+  const w = S.ctx.this_week, start = NSC.next ? addDays(w, 7) : w;
+  return `<div class="card stack" style="margin-bottom:12px"><h3 style="margin:0">새 셀 만들기</h3>
+    <label class="field small">셀 이름<input type="text" id="nsc-name" maxlength="40" value="${esc(NSC.name)}" placeholder="예: 홍길동 셀" autocomplete="off"></label>
+    <label class="field small">셀리더 이름<input type="text" id="nsc-leader" maxlength="40" value="${esc(NSC.leader)}" placeholder="예: 홍길동" autocomplete="off"></label>
+    <p class="tiny muted" style="margin:0">명단에 같은 이름이 있으면 그분을 셀리더로 넣고, 없으면 새로 넣습니다. 지금 셀원이신 분을 세우실 때는 그 셀의 「셀원 관리」에서 「셀리더로 세우기」를 써 주세요. 원래 셀 출석 명단에서도 함께 내려 드립니다.</p>
+    <label class="field small">캠퍼스<select id="nsc-campus"><option value="" ${NSC.campus ? '' : 'selected'}>분당</option><option value="부산" ${NSC.campus ? 'selected' : ''}>부산</option></select></label>
+    <label class="row small" style="gap:8px;min-height:var(--tap)"><input type="checkbox" id="nsc-sat" ${NSC.sat ? 'checked' : ''}> 토요일에 모이는 셀</label>
+    <label class="field small">담당 교역자<select id="nsc-who">
+      <option value="">${NSC.campus ? '정하지 않음 (부산 교역자 공동 관리)' : '아직 정하지 않음 (「담당 교역자 없음」에 보여요)'}</option>
+      ${NSC.staff ? staff.map(p => `<option value="${p.id}" ${NSC.who === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('') : '<option disabled>명단을 불러오고 있습니다…</option>'}</select></label>
+    <p class="tiny muted" style="margin:0">본인을 담당으로 하시려면 「아직 정하지 않음」으로 만든 뒤 다른 교역자나 관리자께 부탁해 주세요. 보고서는 담당 교역자가 확인합니다.</p>
+    <div class="seg" role="group"><button data-act="nsc-when" data-v="0" aria-pressed="${!NSC.next}">이번 주부터</button><button data-act="nsc-when" data-v="1" aria-pressed="${NSC.next}">다음 주부터</button></div>
+    <p class="tiny muted" style="margin:0">${dayLabel(start)} 주부터 셀리더가 보고서를 씁니다. 셀원과 모임 시간·장소는 만든 뒤 셀리더나 담당 교역자가 넣어 주세요.</p>
+    <div class="row" style="gap:8px"><button class="btn sm" data-act="nsc-save" ${NSC.busy ? 'disabled' : ''}>셀 만들기</button><button class="btn sm ghost" data-act="nsc-cancel">취소</button></div></div>`;
+}
+async function newCellSave() {
+  if (NSC.busy) return;
+  const name = ($('#nsc-name')?.value || '').trim(), leader = ($('#nsc-leader')?.value || '').trim();
+  if (name.length < 2) return fieldError('#nsc-name', '셀 이름을 두 글자 이상 적어 주세요.');
+  if (leader.length < 2) return fieldError('#nsc-leader', '셀리더 이름을 적어 주세요.');
+  NSC.busy = true; render();
+  try {
+    await rpc('cellcare_create_cell', { p_name: name, p_leader: leader, p_campus: $('#nsc-campus')?.value || null, p_saturday: !!$('#nsc-sat')?.checked, p_staff: $('#nsc-who')?.value || null, p_next: NSC.next });
+    Object.assign(NSC, { open: false, name: '', leader: '', who: '', sat: false, next: false });
+    toast('「' + name + '」을 만들고 ' + leader + '님을 셀리더로 넣었습니다.', 4500);
+  } catch (e) { toast(errText(e), 5500); }
+  finally { NSC.busy = false; render(); }
+}
+document.addEventListener('input', (e) => { if (e.target.id === 'nsc-name') NSC.name = e.target.value; if (e.target.id === 'nsc-leader') NSC.leader = e.target.value; });
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'nsc-campus') { NSC.campus = e.target.value; render(); }
+  if (e.target.id === 'nsc-who') NSC.who = e.target.value;
+  if (e.target.id === 'nsc-sat') NSC.sat = e.target.checked;
+});
 const CL = { info: null, rm: null, next: false, asg: false, closeAsk: false, busy: false, draft: '' };
 document.addEventListener('input', (e) => { if (e.target.id === 'cl-new') CL.draft = e.target.value; if (e.target.id === 'pm-name' && MEM.promote) MEM.promote.name = e.target.value; });
 document.addEventListener('change', (e) => { if (e.target.id === 'pm-staff' && MEM.promote) MEM.promote.staff = e.target.value; if (e.target.id === 'ua-staff') UA.val = e.target.value; });
@@ -3076,7 +3115,7 @@ function demoRpc(name, a) {
   };
   if (Object.prototype.hasOwnProperty.call(R, name)) return Promise.resolve(JSON.parse(JSON.stringify(R[name])));
   if (/^(save_push_subscription|delete_push_subscription)$/.test(name)) return Promise.resolve(null);
-  if (/^(save|submit|request|review|reopen|move|add|member_|cell_|notice_(create|delete)|lr_save|pastor_msg|pastoral_note_(save|delete|ack)|note_comment_(add|delete)|senior_comment_(add|delete)|msg_(start|post)|individual_care_(add|remove)|admin_|cellcare_(reopen_report|delete_draft_report|talk_(add|delete)|pastoral_note_save|pastoral_alert_ack|promote_member|assign_unassigned|move_(create|contact|apply|cancel)))/.test(name)) return Promise.reject(demoErr());
+  if (/^(save|submit|request|review|reopen|move|add|member_|cell_|notice_(create|delete)|lr_save|pastor_msg|pastoral_note_(save|delete|ack)|note_comment_(add|delete)|senior_comment_(add|delete)|msg_(start|post)|individual_care_(add|remove)|admin_|cellcare_(reopen_report|delete_draft_report|talk_(add|delete)|pastoral_note_save|pastoral_alert_ack|promote_member|assign_unassigned|create_cell|move_(create|contact|apply|cancel)))/.test(name)) return Promise.reject(demoErr());
   return Promise.resolve([]);
 }
 function demoTable(p) {
@@ -3682,6 +3721,14 @@ document.addEventListener('click', async (e) => {
         .then(o => { if (MEM.promote?.id === id) { MEM.promote.opt = o; render(); } });
       return;
     }
+    case 'nsc-open': {
+      Object.assign(NSC, { open: true, campus: d.busan === '1' ? '부산' : '' }); render();
+      if (!NSC.staff) rpc('cellcare_staff_options').then(x => { NSC.staff = x || []; }).catch(e => { NSC.open = false; toast(errText(e), 4500); }).then(() => render());
+      return;
+    }
+    case 'nsc-when': NSC.next = d.v === '1'; return render();
+    case 'nsc-cancel': NSC.open = false; return render();
+    case 'nsc-save': return newCellSave();
     case 'pm-when': if (MEM.promote) MEM.promote.next = d.v === '1'; return render();
     case 'pm-cancel': MEM.promote = null; return render();
     case 'pm-save': return promoteSave(d.id);
